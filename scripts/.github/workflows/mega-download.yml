@@ -1,0 +1,75 @@
+name: MEGA Folder Download Test
+
+on:
+  workflow_dispatch:
+    inputs:
+      mega_link:
+        description: "MEGA public folder or file link (https://mega.nz/folder/...#...)"
+        required: true
+        type: string
+      concurrency:
+        description: "Parallel file downloads (default 64)"
+        required: false
+        default: "64"
+        type: string
+      max_connections_per_file:
+        description: "Connections per file (megajs maxConnections)"
+        required: false
+        default: "4"
+        type: string
+      max_files:
+        description: "Max files to fetch (0 = all)"
+        required: false
+        default: "0"
+        type: string
+      filter:
+        description: "Extension filter, comma separated (e.g. mp4,mkv) or empty for all"
+        required: false
+        default: ""
+        type: string
+
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        run: npm init -y >/dev/null 2>&1 && npm install megajs@1.3.10 --no-audit --no-fund
+
+      - name: Download MEGA folder
+        env:
+          MEGA_LINK: ${{ inputs.mega_link }}
+          CONCURRENCY: ${{ inputs.concurrency }}
+          MAX_CONN_PER_FILE: ${{ inputs.max_connections_per_file }}
+          MAX_FILES: ${{ inputs.max_files }}
+          FILTER: ${{ inputs.filter }}
+        run: node scripts/mega-downloader.mjs
+
+      - name: List downloaded files
+        if: always()
+        run: |
+          echo "=== Downloaded files ==="
+          find downloads -type f -printf "%s\t%p\n" 2>/dev/null | sort -n | tail -n 200 || true
+          echo "=== Totals ==="
+          find downloads -type f 2>/dev/null | wc -l || true
+          du -sh downloads 2>/dev/null || true
+
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mega-download-log
+          path: |
+            download-report.json
+          if-no-files-found: ignore
+          retention-days: 7
